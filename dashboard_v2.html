@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Classroom Attendance Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ---- design tokens ---- */
+  :root{
+    --bg:#f3f1ea;
+    --bg-elevated:#ffffff;
+    --fg:#1c1c1a;
+    --fg-muted:#6b6a63;
+    --border:#ddd9cd;
+    --accent:#1d4e4a;      /* deep teal — chalkboard-adjacent, not a stock blue */
+    --accent-fg:#f3f1ea;
+    --good:#2f7d4f;
+    --good-bg:#e4f1e7;
+    --warn:#a9680f;
+    --warn-bg:#f6ecd9;
+    --bad:#b0392f;
+    --bad-bg:#f6e2df;
+    --neutral:#6b6a63;
+    --neutral-bg:#eceae2;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#15181a;
+      --bg-elevated:#1e2225;
+      --fg:#eceae3;
+      --fg-muted:#9a9a92;
+      --border:#30332f;
+      --accent:#6fb8ad;
+      --accent-fg:#0d1512;
+      --good:#6fcf97;
+      --good-bg:#17291e;
+      --warn:#e0ab5c;
+      --warn-bg:#2c2313;
+      --bad:#e2887c;
+      --bad-bg:#2c1917;
+      --neutral:#9a9a92;
+      --neutral-bg:#24272a;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#15181a; --bg-elevated:#1e2225; --fg:#eceae3; --fg-muted:#9a9a92;
+    --border:#30332f; --accent:#6fb8ad; --accent-fg:#0d1512;
+    --good:#6fcf97; --good-bg:#17291e; --warn:#e0ab5c; --warn-bg:#2c2313;
+    --bad:#e2887c; --bad-bg:#2c1917; --neutral:#9a9a92; --neutral-bg:#24272a;
+    color-scheme: dark;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--fg);
+    font-family:'IBM Plex Sans', system-ui, sans-serif;
+    padding-left:max(16px, env(safe-area-inset-left,0px));
+    padding-right:max(16px, env(safe-area-inset-right,0px));
+  }
+  h1,h2,h3{font-family:'Libre Franklin', system-ui, sans-serif; text-wrap:balance; margin:0;}
+  .mono{font-family:'IBM Plex Mono', monospace; font-variant-numeric:tabular-nums;}
+  button{font-family:inherit;}
+
+  [hidden]{display:none!important;}
+
+  .wrap{max-width:1040px; margin:0 auto; padding-block:28px 60px;}
+
+  /* ---------------- LOGIN SCREEN ---------------- */
+  #loginScreen{
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+    padding-block:40px;
+  }
+  .login-card{
+    width:100%; max-width:360px; background:var(--bg-elevated); border:1px solid var(--border);
+    border-radius:16px; padding:28px 26px; display:flex; flex-direction:column; gap:16px;
+  }
+  .login-card .eyebrow{
+    font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--fg-muted); font-weight:600;
+  }
+  .login-card h1{font-size:22px; font-weight:800; margin-top:4px;}
+  .field{display:flex; flex-direction:column; gap:6px;}
+  .field label{font-size:12.5px; color:var(--fg-muted); font-weight:600;}
+  .field input{
+    background:var(--bg); border:1px solid var(--border); border-radius:8px;
+    padding:10px 12px; font-size:14px; color:var(--fg); font-family:inherit;
+  }
+  .field input:focus{outline:2px solid var(--accent); outline-offset:1px;}
+  .btn{
+    border:none; border-radius:8px; padding:10px 16px; font-size:14px; font-weight:600;
+    cursor:pointer; transition:opacity .15s;
+  }
+  .btn:hover{opacity:.9;}
+  .btn-primary{background:var(--accent); color:var(--accent-fg);}
+  .btn-ghost{background:transparent; color:var(--fg-muted); border:1px solid var(--border);}
+  .btn-sm{padding:6px 10px; font-size:12.5px; border-radius:6px;}
+  .login-error{font-size:13px; color:var(--bad); min-height:18px;}
+  .login-note{
+    font-size:11.5px; color:var(--fg-muted); border-top:1px solid var(--border);
+    padding-top:12px; line-height:1.5;
+  }
+
+  /* ---------------- DASHBOARD ---------------- */
+  header.top{
+    display:flex; align-items:flex-start; justify-content:space-between; gap:16px;
+    flex-wrap:wrap; margin-bottom:24px;
+  }
+  .brand{display:flex; flex-direction:column; gap:4px;}
+  .brand .eyebrow{
+    font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--fg-muted); font-weight:600;
+  }
+  .brand h1{font-size:26px; font-weight:800; letter-spacing:-0.01em;}
+
+  .top-right{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  .status-pill{
+    display:inline-flex; align-items:center; gap:8px;
+    background:var(--bg-elevated); border:1px solid var(--border);
+    border-radius:999px; padding:8px 14px; font-size:13px; color:var(--fg-muted);
+  }
+  .dot{width:8px; height:8px; border-radius:50%; background:var(--fg-muted); flex:none;}
+  .dot.live{background:var(--good); box-shadow:0 0 0 3px var(--good-bg);}
+  .dot.off{background:var(--bad); box-shadow:0 0 0 3px var(--bad-bg);}
+
+  .stat-row{
+    display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr));
+    gap:12px; margin-bottom:28px;
+  }
+  .stat{
+    background:var(--bg-elevated); border:1px solid var(--border); border-radius:12px;
+    padding:16px 18px;
+  }
+  .stat .num{font-family:'Libre Franklin'; font-size:28px; font-weight:800; line-height:1;}
+  .stat .label{font-size:12px; color:var(--fg-muted); margin-top:6px; letter-spacing:.02em;}
+
+  .panel{
+    background:var(--bg-elevated); border:1px solid var(--border); border-radius:14px;
+    margin-bottom:20px; overflow:hidden;
+  }
+  .panel-head{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:16px 18px; border-bottom:1px solid var(--border); flex-wrap:wrap;
+  }
+  .panel-head h2{font-size:16px; font-weight:700;}
+  .panel-head .sub{font-size:12.5px; color:var(--fg-muted);}
+  .panel-body{padding:18px;}
+
+  input[type="search"], input[type="time"], input[type="number"]{
+    background:var(--bg); border:1px solid var(--border); border-radius:8px;
+    padding:8px 12px; font-size:13px; color:var(--fg); font-family:inherit; min-width:120px;
+  }
+  input[type="search"]{min-width:180px;}
+  input:focus{outline:2px solid var(--accent); outline-offset:1px;}
+
+  .settings-row{display:flex; gap:20px; flex-wrap:wrap; align-items:flex-end;}
+  .settings-row .field{min-width:150px;}
+  .settings-row .field label{font-weight:600; color:var(--fg);}
+  .settings-hint{font-size:12px; color:var(--fg-muted); margin-top:10px;}
+  .save-feedback{font-size:12.5px; color:var(--good); margin-left:4px; opacity:0; transition:opacity .2s;}
+  .save-feedback.show{opacity:1;}
+
+  table{width:100%; border-collapse:collapse; font-size:13.5px;}
+  thead th{
+    text-align:left; font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--fg-muted); font-weight:600; padding:10px 18px; border-bottom:1px solid var(--border);
+  }
+  tbody td{padding:10px 18px; border-bottom:1px solid var(--border); vertical-align:middle;}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:hover td{background: color-mix(in srgb, var(--accent) 5%, transparent);}
+
+  .name-cell{display:flex; flex-direction:column; gap:2px;}
+  .name-cell .sid{font-size:12px; color:var(--fg-muted);}
+
+  .badge{
+    display:inline-flex; align-items:center; gap:6px; padding:4px 10px;
+    border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap;
+  }
+  .badge.present{background:var(--good-bg); color:var(--good);}
+  .badge.late{background:var(--warn-bg); color:var(--warn);}
+  .badge.absent{background:var(--bad-bg); color:var(--bad);}
+  .badge.excused{background:var(--neutral-bg); color:var(--neutral);}
+  .badge .override-tag{font-weight:400; opacity:.75; font-size:10.5px;}
+
+  select.status-select{
+    background:var(--bg); border:1px solid var(--border); border-radius:6px;
+    padding:5px 8px; font-size:12.5px; color:var(--fg); font-family:inherit;
+  }
+
+  .scroll-table{overflow-x:auto;}
+
+  .empty{padding:40px 18px; text-align:center; color:var(--fg-muted); font-size:14px;}
+  .empty .big{font-size:28px; margin-bottom:8px;}
+
+  footer{color:var(--fg-muted); font-size:12px; text-align:center; margin-top:8px;}
+  footer a{color:var(--accent);}
+
+  @media (max-width:560px){
+    .panel-head{flex-direction:column; align-items:flex-start;}
+    thead th:nth-child(4), tbody td:nth-child(4){display:none;} /* hide Student ID column on phone */
+  }
+
+  /* ---- Register student ---- */
+  .reg-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; align-items:end;}
+  .reg-grid .field input{width:100%;}
+  .reg-actions{display:flex; gap:10px; align-items:center; margin-top:14px; flex-wrap:wrap;}
+  #regMsg{font-size:13px; color:var(--fg-muted);}
+  .reg-hint{font-size:13px; color:var(--fg-muted); margin-bottom:14px;}
+  .reg-hint strong{color:var(--fg);}
+  .reg-list{margin-top:18px; width:100%; border-collapse:collapse; font-size:13.5px;}
+  .reg-list th,.reg-list td{padding:8px 10px; text-align:left; border-top:1px solid var(--border);}
+  .reg-list th{font-size:12px; color:var(--fg-muted); font-weight:600;}
+  .reg-list .row-actions{display:flex; gap:6px;}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     LOGIN SCREEN
+     Prototype-only gate. Credentials live in this file's own
+     JavaScript (see TEACHER_ACCOUNTS below), so anyone who views
+     page source can read them, and anyone can bypass this with
+     dev tools. This keeps casual visitors out of a page you link
+     around a classroom — it is NOT real authentication. Don't put
+     sensitive data behind this alone.
+============================================================ -->
+<div id="loginScreen">
+  <form class="login-card" id="loginForm" autocomplete="off">
+    <div>
+      <span class="eyebrow">Teacher Access</span>
+      <h1>Attendance Monitor</h1>
+    </div>
+    <div class="field">
+      <label for="loginUser">Username</label>
+      <input type="text" id="loginUser" autocomplete="username" required />
+    </div>
+    <div class="field">
+      <label for="loginPass">Password</label>
+      <input type="password" id="loginPass" autocomplete="current-password" required />
+    </div>
+    <div class="login-error" id="loginError"></div>
+    <button type="submit" class="btn btn-primary">Sign in</button>
+    <div class="login-note">
+      Prototype login — stored in this page's own code, not a real server.
+      Good enough to keep this link private-ish, not for protecting real student data.
+    </div>
+  </form>
+</div>
+
+<!-- ============================================================
+     DASHBOARD (hidden until login succeeds)
+============================================================ -->
+<div class="wrap" id="dashboard" hidden>
+
+  <header class="top">
+    <div class="brand">
+      <span class="eyebrow">Live Attendance</span>
+      <h1 id="dateHeading">Loading date…</h1>
+    </div>
+    <div class="top-right">
+      <div class="status-pill">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">Connecting to scanner…</span>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">Log out</button>
+    </div>
+  </header>
+
+  <div class="stat-row">
+    <div class="stat">
+      <div class="num mono" id="presentCount">0</div>
+      <div class="label">Present</div>
+    </div>
+    <div class="stat">
+      <div class="num mono" id="lateCount">0</div>
+      <div class="label">Late</div>
+    </div>
+    <div class="stat">
+      <div class="num mono" id="absentCount">0</div>
+      <div class="label">Absent</div>
+    </div>
+    <div class="stat">
+      <div class="num mono" id="totalCount">0</div>
+      <div class="label">Total students</div>
+    </div>
+    <div class="stat">
+      <div class="num mono" id="lastScanTime">—</div>
+      <div class="label">Last tap</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Class settings</h2>
+        <div class="sub">When the day starts and how much grace before a tap counts as late</div>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="settings-row">
+        <div class="field">
+          <label for="startTimeInput">Class start time</label>
+          <input type="time" id="startTimeInput" value="08:00" />
+        </div>
+        <div class="field">
+          <label for="graceInput">Grace period (minutes)</label>
+          <input type="number" id="graceInput" min="0" max="120" value="15" />
+        </div>
+        <button class="btn btn-primary btn-sm" id="saveSettingsBtn">Save</button>
+        <span class="save-feedback" id="settingsSaved">Saved ✓</span>
+      </div>
+      <div class="settings-hint" id="cutoffHint">
+        Students tapping in after <strong>08:15</strong> will be marked <strong>Late</strong> automatically.
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="registerPanel">
+    <div class="panel-head">
+      <div>
+        <h2>Register student</h2>
+        <div class="sub">Add a new RFID card, name and phone number</div>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="reg-hint" id="scanHint">Tap the new card on the scanner and its UID will fill in automatically.</div>
+      <div class="reg-grid">
+        <div class="field"><label for="regUid">Card UID</label><input type="text" id="regUid" placeholder="1B E3 18 4B" autocomplete="off" /></div>
+        <div class="field"><label for="regName">Full name</label><input type="text" id="regName" placeholder="Juan Dela Cruz" autocomplete="off" /></div>
+        <div class="field"><label for="regSid">Student ID</label><input type="text" id="regSid" placeholder="ITMAWD 12-101" autocomplete="off" /></div>
+        <div class="field"><label for="regPhone">Phone number</label><input type="tel" id="regPhone" placeholder="+639XXXXXXXXX" inputmode="tel" autocomplete="off" /></div>
+      </div>
+      <div class="reg-actions">
+        <button class="btn btn-primary btn-sm" id="regSaveBtn">Save student</button>
+        <button class="btn btn-ghost btn-sm" id="regClearBtn">Clear</button>
+        <span id="regMsg"></span>
+      </div>
+      <table class="reg-list">
+        <thead><tr><th>Name</th><th>Student ID</th><th>Phone</th><th>Card UID</th><th></th></tr></thead>
+        <tbody id="regListBody"><tr><td colspan="5">No registered students yet.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Roster</h2>
+        <div class="sub">Every registered card. Status is automatic from scans — override any row manually if needed.</div>
+      </div>
+      <input type="search" id="rosterSearch" placeholder="Search name or ID…" />
+    </div>
+    <div class="scroll-table">
+      <table>
+        <thead>
+          <tr><th>Student</th><th>Status</th><th>Set manually</th><th>Student ID</th><th>Time</th></tr>
+        </thead>
+        <tbody id="rosterBody">
+          <tr><td colspan="5" class="empty">Loading roster…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Scan log</h2>
+        <div class="sub">Every automatic tap today, newest first</div>
+      </div>
+    </div>
+    <div class="scroll-table">
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Student</th><th>Student ID</th></tr>
+        </thead>
+        <tbody id="logBody">
+          <tr><td colspan="3" class="empty">No scans yet today.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Attendance history</h2>
+        <div class="sub">Look up any previous day's roster and scan log</div>
+      </div>
+      <input type="date" id="historyDate" />
+    </div>
+    <div class="panel-body" id="historySummary" style="padding-top:0;">
+      <div class="settings-hint">Pick a date above to load that day's records.</div>
+    </div>
+    <div class="scroll-table">
+      <table>
+        <thead>
+          <tr><th>Student</th><th>Status</th><th>Student ID</th><th>Time</th></tr>
+        </thead>
+        <tbody id="historyBody">
+          <tr><td colspan="4" class="empty">No date selected yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>Reads directly from your Firebase Realtime Database. Keep this tab open for live updates.</footer>
+</div>
+
+<!-- Firebase (compat build, simplest for a single static page) -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+
+<script>
+// ============================================================
+// FIREBASE CONFIG
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyAcCqBRMmHtVo3okY-alGMOMdtP_MmtTNg",
+  authDomain: "attendance-41b56.firebaseapp.com",
+  databaseURL: "https://attendance-41b56-default-rtdb.firebaseio.com",
+  projectId: "attendance-41b56",
+  storageBucket: "attendance-41b56.firebasestorage.app",
+  messagingSenderId: "774080245786",
+  appId: "1:774080245786:web:2346917331c69688de61a3",
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ============================================================
+// LOGIN (prototype only — see note in the HTML above)
+// Add/change accounts here.
+// ============================================================
+const TEACHER_ACCOUNTS = [
+  { user: "teacher", pass: "attendance2026" },
+];
+
+const SESSION_KEY = "attendance_dashboard_authed";
+
+function tryLogin(user, pass){
+  return TEACHER_ACCOUNTS.some(acc => acc.user === user && acc.pass === pass);
+}
+
+function showDashboard(){
+  document.getElementById('loginScreen').hidden = true;
+  document.getElementById('dashboard').hidden = false;
+  initDashboard();
+}
+
+document.getElementById('loginForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const user = document.getElementById('loginUser').value.trim();
+  const pass = document.getElementById('loginPass').value;
+  if (tryLogin(user, pass)) {
+    try { sessionStorage.setItem(SESSION_KEY, "1"); } catch(e) {}
+    document.getElementById('loginError').textContent = "";
+    showDashboard();
+  } else {
+    document.getElementById('loginError').textContent = "Incorrect username or password.";
+  }
+});
+
+document.getElementById('logoutBtn').addEventListener('click', () => {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch(e) {}
+  location.reload();
+});
+
+// Skip the login form if already signed in this browser tab/session
+(function checkExistingSession(){
+  let already = false;
+  try { already = sessionStorage.getItem(SESSION_KEY) === "1"; } catch(e) {}
+  if (already) showDashboard();
+})();
+
+// ============================================================
+// DASHBOARD LOGIC (only runs after login)
+// ============================================================
+let dashboardInitialized = false;
+
+function initDashboard(){
+  if (dashboardInitialized) return;
+  dashboardInitialized = true;
+
+  // ---- helpers ----
+  function todayStr(){
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth()+1).padStart(2,'0');
+    const day = String(d.getDate()).padStart(2,'0');
+    return `${y}-${m}-${day}`;
+  }
+  function fmtHeadingDate(){
+    const d = new Date();
+    return d.toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+  }
+  function fmtTime12(hhmm){
+    const [h, m] = hhmm.split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const h12 = ((h % 12) || 12);
+    return `${h12}:${String(m).padStart(2,'0')} ${period}`;
+  }
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function minutesSinceMidnight(h, m, s){ return h*60 + m + (s||0)/60; }
+
+  document.getElementById('dateHeading').textContent = fmtHeadingDate();
+
+  let studentsData = {};     // uid -> {name, studentID, ...}
+  let todaysScans = {};      // sanitizedUid -> {time, name, studentID, epoch}
+  let overrides = {};        // sanitizedUid -> {status, setBy, time}
+  let settings = { startTime: "08:00", graceMinutes: 15 };
+  let connected = false;
+
+  function setStatus(isLive){
+    const dot = document.getElementById('statusDot');
+    const txt = document.getElementById('statusText');
+    dot.className = 'dot ' + (isLive ? 'live' : 'off');
+    txt.textContent = isLive ? 'Live — connected to Firebase' : 'Disconnected';
+  }
+
+  db.ref('.info/connected').on('value', (snap) => {
+    connected = snap.val() === true;
+    setStatus(connected);
+  });
+
+  // ---- settings: /settings ----
+  const settingsRef = db.ref('settings');
+  let settingsLoadedOnce = false;
+  settingsRef.on('value', (snap) => {
+    const val = snap.val();
+    if (val) {
+      settings = { startTime: val.startTime || "08:00", graceMinutes: (val.graceMinutes ?? 15) };
+    }
+    if (!settingsLoadedOnce) {
+      document.getElementById('startTimeInput').value = settings.startTime;
+      document.getElementById('graceInput').value = settings.graceMinutes;
+      settingsLoadedOnce = true;
+    }
+    updateCutoffHint();
+    render();
+  });
+
+  function updateCutoffHint(){
+    const hint = document.getElementById('cutoffHint');
+    const start = settings.startTime || "08:00";
+    const [h, m] = start.split(':').map(Number);
+    const totalMin = h*60 + m + Number(settings.graceMinutes || 0);
+    const cutH = Math.floor(totalMin/60) % 24;
+    const cutM = totalMin % 60;
+    const cutoffStr = `${String(cutH).padStart(2,'0')}:${String(cutM).padStart(2,'0')}`;
+    hint.innerHTML = `Students tapping in after <strong>${fmtTime12(cutoffStr)}</strong> will be marked <strong>Late</strong> automatically.`;
+  }
+
+  document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+    const startTime = document.getElementById('startTimeInput').value || "08:00";
+    const graceMinutes = Math.max(0, Number(document.getElementById('graceInput').value) || 0);
+    settingsRef.set({ startTime, graceMinutes }).then(() => {
+      const fb = document.getElementById('settingsSaved');
+      fb.classList.add('show');
+      setTimeout(() => fb.classList.remove('show'), 1500);
+    });
+  });
+  document.getElementById('startTimeInput').addEventListener('input', updateCutoffHint);
+  document.getElementById('graceInput').addEventListener('input', updateCutoffHint);
+
+  // ============================================================
+  // REGISTER STUDENTS  (writes /students/<uid>, read by the ESP32)
+  // ============================================================
+  const regUid   = document.getElementById('regUid');
+  const regName  = document.getElementById('regName');
+  const regSid   = document.getElementById('regSid');
+  const regPhone = document.getElementById('regPhone');
+  const regMsg   = document.getElementById('regMsg');
+  const regListBody = document.getElementById('regListBody');
+
+  function uidToKey(uid){ return uid.trim().toUpperCase().replace(/\s+/g, '_'); }
+  function clearRegForm(){
+    regUid.value = regName.value = regSid.value = regPhone.value = '';
+    regUid.readOnly = false;
+  }
+  function normalizePhone(p){
+    p = p.replace(/[\s-]/g, '');
+    if (/^09\d{9}$/.test(p)) p = '+63' + p.slice(1);     // 0917... -> +63917...
+    if (/^639\d{9}$/.test(p)) p = '+' + p;
+    return p;
+  }
+
+  // Auto-fill UID when an unregistered card is tapped on the scanner
+  db.ref('scanner/last_unknown').on('value', (snap) => {
+    const v = snap.val();
+    if (!v || !v.uid) return;
+    if (!regUid.readOnly) regUid.value = v.uid;
+    document.getElementById('scanHint').innerHTML =
+      'Card detected: <strong>' + escapeHtml(v.uid) + '</strong> at ' + escapeHtml(v.time || '') + '. Fill in the details and save.';
+    regName.focus();
+  });
+
+  document.getElementById('regSaveBtn').addEventListener('click', () => {
+    const uid   = regUid.value.trim().toUpperCase().replace(/\s+/g, ' ');
+    const name  = regName.value.trim();
+    const sid   = regSid.value.trim();
+    const phone = normalizePhone(regPhone.value);
+
+    if (!/^[0-9A-F]{2}( [0-9A-F]{2})+$/.test(uid)) { regMsg.textContent = 'Invalid UID. Example: 1B E3 18 4B'; return; }
+    if (!name || !sid)                             { regMsg.textContent = 'Name and Student ID are required.'; return; }
+    if (!/^\+639\d{9}$/.test(phone))               { regMsg.textContent = 'Phone must look like +639XXXXXXXXX (or 09XXXXXXXXX).'; return; }
+
+    // update() merges, so editing a student keeps their last scan info
+    db.ref('students/' + uidToKey(uid)).update({ uid, name, studentID: sid, phone })
+      .then(() => {
+        regMsg.textContent = 'Saved. ' + name + ' can now tap in.';
+        db.ref('scanner/last_unknown').remove();
+        document.getElementById('scanHint').textContent = 'Tap the new card on the scanner and its UID will fill in automatically.';
+        clearRegForm();
+        setTimeout(() => { regMsg.textContent = ''; }, 4000);
+      })
+      .catch(e => { regMsg.textContent = 'Error: ' + e.message; });
+  });
+
+  document.getElementById('regClearBtn').addEventListener('click', () => { clearRegForm(); regMsg.textContent = ''; });
+
+  function renderRegistered(){
+    const rows = Object.entries(studentsData)
+      .filter(([k, v]) => v && v.name)
+      .sort((a, b) => a[1].name.localeCompare(b[1].name));
+    if (!rows.length) {
+      regListBody.innerHTML = '<tr><td colspan="5">No registered students yet.</td></tr>';
+      return;
+    }
+    regListBody.innerHTML = rows.map(([k, v]) => `
+      <tr>
+        <td>${escapeHtml(v.name)}</td>
+        <td>${escapeHtml(v.studentID || '')}</td>
+        <td class="mono">${escapeHtml(v.phone || '—')}</td>
+        <td class="mono">${escapeHtml(v.uid || k.replace(/_/g, ' '))}</td>
+        <td><div class="row-actions">
+          <button class="btn btn-ghost btn-sm" data-edit="${escapeHtml(k)}">Edit</button>
+          <button class="btn btn-ghost btn-sm" data-del="${escapeHtml(k)}">Delete</button>
+        </div></td>
+      </tr>`).join('');
+  }
+
+  regListBody.addEventListener('click', (e) => {
+    const editKey = e.target.getAttribute('data-edit');
+    const delKey  = e.target.getAttribute('data-del');
+    if (editKey && studentsData[editKey]) {
+      const v = studentsData[editKey];
+      regUid.value = v.uid || editKey.replace(/_/g, ' ');
+      regUid.readOnly = true;                 // UID is the record key, so it can't change
+      regName.value = v.name || '';
+      regSid.value = v.studentID || '';
+      regPhone.value = v.phone || '';
+      regMsg.textContent = 'Editing ' + v.name + '. Press Save to update.';
+      document.getElementById('registerPanel').scrollIntoView({ behavior:'smooth', block:'center' });
+    }
+    if (delKey && studentsData[delKey]) {
+      if (confirm('Delete ' + studentsData[delKey].name + '? Their card will no longer be recognised.')) {
+        db.ref('students/' + delKey).remove();
+      }
+    }
+  });
+
+  // ---- roster: /students/<uid> ----
+  db.ref('students').on('value', (snap) => {
+    studentsData = snap.val() || {};
+    renderRegistered();
+    render();
+  });
+
+  // ---- today's scans: /attendance/<date>/* ----
+  let scanRef = null;
+  function listenToday(){
+    if (scanRef) scanRef.off();
+    const date = todayStr();
+    scanRef = db.ref('attendance/' + date);
+    scanRef.on('value', (snap) => {
+      const scans = snap.val() || {};
+      todaysScans = {};
+      Object.values(scans).forEach(entry => {
+        if (!entry || !entry.uid) return;
+        // The firmware keys /students by a sanitized uid (spaces -> underscores),
+        // but tags each scan with the raw uid, so sanitize it here too to match.
+        const key = entry.uid.replace(/ /g, '_');
+        if (!todaysScans[key] || entry.time < todaysScans[key].time) {
+          todaysScans[key] = entry;
+        }
+      });
+      renderLog(scans);
+      render();
+    });
+  }
+
+  // ---- manual overrides: /overrides/<date>/<uid> ----
+  let overrideRef = null;
+  function listenOverrides(){
+    if (overrideRef) overrideRef.off();
+    const date = todayStr();
+    overrideRef = db.ref('overrides/' + date);
+    overrideRef.on('value', (snap) => {
+      overrides = snap.val() || {};
+      render();
+    });
+  }
+
+  listenToday();
+  listenOverrides();
+
+  // re-point listeners at midnight rollover
+  setInterval(() => {
+    const d = new Date();
+    if (d.getHours() === 0 && d.getMinutes() === 0) {
+      document.getElementById('dateHeading').textContent = fmtHeadingDate();
+      listenToday();
+      listenOverrides();
+    }
+  }, 60000);
+
+  function autoStatusFromScan(scan){
+    if (!scan || !scan.time) return null;
+    const [h, m, s] = scan.time.split(':').map(Number);
+    const scanMin = minutesSinceMidnight(h, m, s);
+    const [sh, sm] = (settings.startTime || "08:00").split(':').map(Number);
+    const cutoffMin = sh*60 + sm + Number(settings.graceMinutes || 0);
+    return scanMin <= cutoffMin ? 'present' : 'late';
+  }
+
+  function badgeFor(status, isManual){
+    const labelMap = { present:'Present', late:'Late', absent:'Absent', excused:'Excused' };
+    const dotMap = { present:'●', late:'●', absent:'○', excused:'●' };
+    const label = labelMap[status] || 'Absent';
+    const dot = dotMap[status] || '○';
+    const tag = isManual ? `<span class="override-tag">(manual)</span>` : '';
+    return `<span class="badge ${status}">${dot} ${label} ${tag}</span>`;
+  }
+
+  function setOverride(uidKey, status){
+    const date = todayStr();
+    if (status === 'auto') {
+      db.ref(`overrides/${date}/${uidKey}`).remove();
+    } else {
+      db.ref(`overrides/${date}/${uidKey}`).set({
+        status,
+        setBy: 'teacher-dashboard',
+        time: new Date().toTimeString().slice(0,8),
+      });
+    }
+  }
+
+  function render(){
+    const rosterBody = document.getElementById('rosterBody');
+    const search = (document.getElementById('rosterSearch').value || '').toLowerCase();
+
+    const uids = Object.keys(studentsData);
+    const rows = uids
+      .map(uid => {
+        const s = studentsData[uid];
+        const scan = todaysScans[uid];
+        const override = overrides[uid];
+        const autoStatus = scan ? autoStatusFromScan(scan) : 'absent';
+        const finalStatus = override ? override.status : autoStatus;
+        return {
+          uid,
+          name: s.name || 'Unknown',
+          studentID: s.studentID || '—',
+          scan,
+          status: finalStatus,
+          isManual: !!override,
+        };
+      })
+      .filter(r => !search || r.name.toLowerCase().includes(search) || r.studentID.toLowerCase().includes(search))
+      .sort((a,b) => a.name.localeCompare(b.name));
+
+    if (rows.length === 0) {
+      rosterBody.innerHTML = `<tr><td colspan="5" class="empty"><div class="big">🪪</div>No students match, or none registered yet.</td></tr>`;
+    } else {
+      rosterBody.innerHTML = rows.map(r => `
+        <tr>
+          <td><div class="name-cell"><span>${escapeHtml(r.name)}</span></div></td>
+          <td>${badgeFor(r.status, r.isManual)}</td>
+          <td>
+            <select class="status-select" data-uid="${escapeHtml(r.uid)}">
+              <option value="auto" ${!r.isManual ? 'selected' : ''}>Auto</option>
+              <option value="present" ${r.isManual && r.status==='present' ? 'selected' : ''}>Present</option>
+              <option value="late" ${r.isManual && r.status==='late' ? 'selected' : ''}>Late</option>
+              <option value="absent" ${r.isManual && r.status==='absent' ? 'selected' : ''}>Absent</option>
+              <option value="excused" ${r.isManual && r.status==='excused' ? 'selected' : ''}>Excused</option>
+            </select>
+          </td>
+          <td class="mono">${escapeHtml(r.studentID)}</td>
+          <td class="mono">${r.scan ? escapeHtml(r.scan.time) : '—'}</td>
+        </tr>
+      `).join('');
+
+      rosterBody.querySelectorAll('.status-select').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          setOverride(e.target.dataset.uid, e.target.value);
+        });
+      });
+    }
+
+    const counts = { present:0, late:0, absent:0, excused:0 };
+    rows.forEach(r => { counts[r.status] = (counts[r.status]||0) + 1; });
+
+    document.getElementById('presentCount').textContent = counts.present;
+    document.getElementById('lateCount').textContent = counts.late;
+    document.getElementById('absentCount').textContent = counts.absent + counts.excused;
+    document.getElementById('totalCount').textContent = uids.length;
+
+    const times = Object.values(todaysScans).map(s => s.time).filter(Boolean).sort();
+    document.getElementById('lastScanTime').textContent = times.length ? times[times.length-1] : '—';
+  }
+
+  function renderLog(scans){
+    const logBody = document.getElementById('logBody');
+    const entries = Object.values(scans)
+      .filter(e => e && e.time)
+      .sort((a,b) => (b.epoch||0) - (a.epoch||0));
+
+    if (entries.length === 0) {
+      logBody.innerHTML = `<tr><td colspan="3" class="empty">No scans yet today.</td></tr>`;
+      return;
+    }
+    logBody.innerHTML = entries.map(e => `
+      <tr>
+        <td class="mono">${escapeHtml(e.time)}</td>
+        <td>${escapeHtml(e.name || 'Unknown')}</td>
+        <td class="mono">${escapeHtml(e.studentID || '—')}</td>
+      </tr>
+    `).join('');
+  }
+
+  document.getElementById('rosterSearch').addEventListener('input', render);
+
+  // ---- history: look up any past date on demand ----
+  const historyDateInput = document.getElementById('historyDate');
+  historyDateInput.value = todayStr();
+  historyDateInput.max = todayStr();
+
+  function loadHistory(dateStr){
+    const summaryEl = document.getElementById('historySummary');
+    const bodyEl = document.getElementById('historyBody');
+    summaryEl.innerHTML = `<div class="settings-hint">Loading ${escapeHtml(dateStr)}…</div>`;
+    bodyEl.innerHTML = `<tr><td colspan="4" class="empty">Loading…</td></tr>`;
+
+    Promise.all([
+      db.ref('attendance/' + dateStr).once('value'),
+      db.ref('overrides/' + dateStr).once('value'),
+    ]).then(([scanSnap, overrideSnap]) => {
+      const scansRaw = scanSnap.val() || {};
+      const overridesForDate = overrideSnap.val() || {};
+
+      const scansByUid = {};
+      Object.values(scansRaw).forEach(entry => {
+        if (!entry || !entry.uid) return;
+        const key = entry.uid.replace(/ /g, '_');
+        if (!scansByUid[key] || entry.time < scansByUid[key].time) {
+          scansByUid[key] = entry;
+        }
+      });
+
+      const uids = Object.keys(studentsData);
+      const rows = uids.map(uid => {
+        const s = studentsData[uid];
+        const scan = scansByUid[uid];
+        const override = overridesForDate[uid];
+        const autoStatus = scan ? autoStatusFromScan(scan) : 'absent';
+        const finalStatus = override ? override.status : autoStatus;
+        return {
+          uid,
+          name: s.name || 'Unknown',
+          studentID: s.studentID || '—',
+          scan,
+          status: finalStatus,
+          isManual: !!override,
+        };
+      }).sort((a,b) => a.name.localeCompare(b.name));
+
+      const counts = { present:0, late:0, absent:0, excused:0 };
+      rows.forEach(r => { counts[r.status] = (counts[r.status]||0) + 1; });
+
+      const isToday = dateStr === todayStr();
+      summaryEl.innerHTML = `
+        <div class="settings-hint">
+          <strong>${escapeHtml(counts.present)}</strong> present ·
+          <strong>${escapeHtml(counts.late)}</strong> late ·
+          <strong>${escapeHtml(counts.absent + counts.excused)}</strong> absent/excused
+          out of ${uids.length} students${isToday ? ' (today, updates live above)' : ''}.
+        </div>`;
+
+      if (rows.length === 0) {
+        bodyEl.innerHTML = `<tr><td colspan="4" class="empty">No students registered.</td></tr>`;
+      } else {
+        bodyEl.innerHTML = rows.map(r => `
+          <tr>
+            <td><div class="name-cell"><span>${escapeHtml(r.name)}</span></div></td>
+            <td>${badgeFor(r.status, r.isManual)}</td>
+            <td class="mono">${escapeHtml(r.studentID)}</td>
+            <td class="mono">${r.scan ? escapeHtml(r.scan.time) : '—'}</td>
+          </tr>
+        `).join('');
+      }
+    }).catch(() => {
+      summaryEl.innerHTML = `<div class="settings-hint">Couldn't load that date.</div>`;
+      bodyEl.innerHTML = `<tr><td colspan="4" class="empty">Error loading history.</td></tr>`;
+    });
+  }
+
+  historyDateInput.addEventListener('change', () => {
+    if (historyDateInput.value) loadHistory(historyDateInput.value);
+  });
+
+  // load today's history view once the roster has had a moment to arrive
+  setTimeout(() => loadHistory(todayStr()), 800);
+}
+</script>
+</body>
+</html>
